@@ -60,6 +60,7 @@ nav button[aria-current=page]{color:var(--main);font-weight:800;box-shadow:inset
 .deck h3{font-size:19px;font-weight:700}.deck h3 button{padding:0;font-weight:700;text-align:start}
 .deck small{color:var(--mute);font-size:14px;display:block}
 .bar{grid-column:1/-1;height:7px;border-radius:9px;background:var(--soft);overflow:hidden;display:flex}.bar i{display:block;background:var(--main)}.bar i+i{background:var(--ok)}
+.nt2{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--oksoft);border-radius:14px;padding:10px 14px;margin-bottom:10px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0;scrollbar-width:none}
 .chips button{flex:none;background:var(--soft);font-size:14px;padding:4px 14px}.chips button[aria-pressed=true]{background:var(--main);color:var(--on)}
@@ -113,6 +114,9 @@ nav div{flex-direction:column}nav button{flex:none;min-height:60px}nav button[ar
 header,main.wrap,#warn{margin-inline-start:150px}main.wrap{max-width:none;padding-bottom:50px}main.wrap>*{max-width:1100px}header .wrap{margin:0;max-width:1164px}
 
 }
+/* room for a host's badge in the bottom corner */
+.nb #study{padding-bottom:max(calc(14px + env(safe-area-inset-bottom)),calc(var(--nb) + 6px))}
+@media (max-width:999px){.nb nav{padding-bottom:max(env(safe-area-inset-bottom),calc(var(--nb) + 2px))}.nb main.wrap{padding-bottom:calc(110px + var(--nb))}}
 </style>
 <div id="study" hidden></div>
 <dialog id="dlg" aria-label="کارت"></dialog>
@@ -131,7 +135,10 @@ const merge=o=>{const r=structuredClone(DEF);for(const k in r)if(o&&o[k]!=null&&
 try{const r=localStorage.getItem(KEY);if(r)S=merge(JSON.parse(r));localStorage.setItem(KEY+'-t','1')}catch(e){memOnly=true}
 const warn=t=>{$('#warn').textContent=t;$('#warn').hidden=false};
 if(memOnly)warn('این مرورگر اجازه‌ی ذخیره نمی‌دهد. پیشرفت و یادداشت‌ها با بستن صفحه پاک می‌شوند. از «تنظیمات» نسخه‌ی پشتیبان بگیرید یا صفحه را در Safari یا Chrome باز کنید.');
-const save=()=>{if(memOnly)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){warn('ذخیره نشد؛ حافظه‌ی مرورگر پر است. از «تنظیمات» نسخه‌ی پشتیبان بگیرید.')}};
+let last=null;try{last=localStorage.getItem(KEY)}catch(e){}
+const pull=()=>{if(memOnly)return;let r;try{r=localStorage.getItem(KEY)}catch(e){return}if(!r||r===last)return;last=r;try{S=merge(JSON.parse(r))}catch(e){return}rebuild();if(!$('#study').hidden)paint();else if(!dlg.open)render()};
+addEventListener('storage',e=>{if(e.key===KEY)pull()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});addEventListener('pageshow',e=>{if(e.persisted)pull()});
+const save=()=>{if(memOnly)return;try{const j=JSON.stringify(S);localStorage.setItem(KEY,j);last=j}catch(e){warn('ذخیره نشد؛ حافظه‌ی مرورگر پر است. از «تنظیمات» نسخه‌ی پشتیبان بگیرید.')}};
 const LV={1:'A1',2:'A2',3:'B1'},TOP=D.t;
 const BASE=D.c.map(r=>({id:'w:'+r[0],it:r[0],a:r[1],fa:r[2],p:r[3],deck:LV[r[4]],t:TOP[r[5]],x:r[6]||'',e:r[7]||'',k:!!r[8],pl:r[9]||''}));
 let ALL=[],BY={};
@@ -156,7 +163,9 @@ const streak=()=>{let d=day(),n=0;if(!S.log[d]?.r)d--;while(S.log[d]?.r){n++;d--
 const go=(v,o={})=>{V=v;if(v!=='deck'&&v!=='browse'){}else{cur=o.deck||'*';q='';topic='';flt='';shown=60}render();scrollTo(0,0)};
 const render=()=>{$('#top').hidden=V!=='home';document.querySelectorAll('nav button').forEach(b=>b.dataset.go===(V==='deck'?'home':V)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(V==='home')headr();({home,deck:list,browse:list,stats,more})[V]()};
 const drow=d=>{const c=counts(d.id),p=x=>c.n?x/c.n*100:0;return`<div class="deck"><h3><button data-deck="${esc(d.id)}">${esc(d.name)}</button></h3><button class="sec" data-start="${esc(d.id)}" ${c.due+c.today?'':'disabled style="opacity:.45"'}>شروع</button><small>${fa(c.due)} مرور، ${fa(c.today)} جدید امروز، از ${fa(c.n)} کارت${d.sub?'<br>'+esc(d.sub):''}</small><span></span><div class="bar"><i style="width:${p(c.le)}%"></i><i style="width:${p(c.ma)}%"></i></div></div>`};
-const home=()=>{$('#view').innerHTML=`<div id="decks">${[smart[0],...decks(),smart[1]].map(drow).join('')}</div><div class="row" style="margin-top:18px"><button class="sec" id="newdeck">دسته‌ی جدید</button></div>`;$('#newdeck').onclick=()=>deckDlg()};
+const bkAge=()=>{const D0=Object.keys(S.log).map(Number),t=day();if(!D0.length&&!S.own.length&&!Object.keys(S.note).length)return 0;return t-(S.set.bk||Math.min(t,...D0))};
+const bkDone=()=>{S.set.bk=day();save()};
+const home=()=>{$('#view').innerHTML=`${bkAge()>=7?'<div class="nt2"><span>یک هفته از آخرین نسخه‌ی پشتیبان گذشته.</span><button class="sec" data-go="more">پشتیبان بگیر</button></div>':''}<div id="decks">${[smart[0],...decks(),smart[1]].map(drow).join('')}</div><div class="row" style="margin-top:18px"><button class="sec" id="newdeck">دسته‌ی جدید</button></div>`;$('#newdeck').onclick=()=>deckDlg()};
 const FL=[['','همه'],['new','جدید'],['due','آماده‌ی مرور'],['hard','سخت‌ها'],['note','دارای یادداشت'],['own','ساخته‌ی خودم'],['arc','بایگانی']];
 const found=()=>{const n=norm(q),t=day();return inDeck(cur).filter(c=>{const s=S.srs[c.id];if(flt==='arc'?!S.arc[c.id]:S.arc[c.id])return 0;if(topic&&c.t!==topic)return 0;if(flt==='new'&&s||flt==='due'&&!(s&&s.d<=t)||flt==='hard'&&!(s&&s.f>=2)||flt==='note'&&!S.note[c.id]||flt==='own'&&!c.own)return 0;return!n||norm(word(c)).includes(n)||norm(c.fa).includes(n)||norm(c.x).includes(n)||norm(c.tags).includes(n)||norm(S.note[c.id]).includes(n)}).sort((a,b)=>n?(norm(b.it)===n)-(norm(a.it)===n)||norm(b.it).startsWith(n)-norm(a.it).startsWith(n):0)};
 const list=()=>{const dk=V==='deck',tops=[...new Set(inDeck(cur).map(c=>c.t).filter(Boolean))].sort((a,b)=>TOP.indexOf(a)-TOP.indexOf(b)),own=S.decks.some(d=>d.id===cur)||LV[1]===cur||LV[2]===cur||LV[3]===cur;
@@ -271,13 +280,15 @@ $('#s-dir').value=s.dir;$('#s-mult').value=s.mult;$('#s-nw').onchange=e=>{s.nw=M
 $('#view').querySelectorAll('[data-s]').forEach(b=>b.onchange=()=>{s[b.dataset.s]=b.checked;save()});
 $('#view').querySelectorAll('[data-un]').forEach(b=>b.onclick=()=>{undel(b.dataset.un);more();toast('برگشت')});if($('#una'))$('#una').onclick=()=>{S.del={};S.hd={};save();rebuild();more();toast('همه برگشتند')};
 $('#csvb').onclick=()=>{let n=0;const d=$('#csvd').value;$('#csv').value.split('\n').forEach((l,i)=>{const m=l.split(/\t|;/).map(x=>x.trim());if(m[0]&&m[1]&&d){S.own.push({id:'o:'+Date.now().toString(36)+i.toString(36)+Math.random().toString(36).slice(2,5),own:1,a:'',p:'',t:'',it:m[0],fa:m[1],x:m[2]||'',e:'',deck:d,tags:''});n++}});if(n){save();rebuild();$('#csv').value=''}toast(n?fa(n)+' کارت اضافه شد':'خطی با این شکل پیدا نشد')};
-$('#bk').onclick=async()=>{const t=JSON.stringify(S),name='flashcards-backup.json';try{const d=window.claude?.use?await claude.use('downloads'):null;if(d){await d.save({filename:name,data:t});return}if(window.claude?.use)return copyBox(t);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}catch(e){copyBox(t)}};
+$('#bk').onclick=async()=>{const t=JSON.stringify(S),name='flashcards-backup.json';try{const d=window.claude?.use?await claude.use('downloads'):null;if(d){await d.save({filename:name,data:t});bkDone();return}if(window.claude?.use)return copyBox(t);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();bkDone();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}catch(e){copyBox(t)}};
 $('#bc').onclick=()=>copyBox(JSON.stringify(S));
 $('#br').onclick=()=>{$('#bx').innerHTML=`<label for="rf">فایل پشتیبان</label><input type="file" id="rf" accept=".json,application/json,text/plain"><label for="rt">یا متن کپی‌شده</label><textarea id="rt" rows="3" dir="ltr"></textarea><p class="hint">بازگردانی، پیشرفت فعلی را با نسخه‌ی پشتیبان عوض می‌کند.</p><button class="pri" id="rb" style="margin-top:8px">بازگردانی</button>`;$('#rf').onchange=async e=>{const f=e.target.files[0];if(f)$('#rt').value=await f.text()};
 $('#rb').onclick=()=>{try{const o=JSON.parse($('#rt').value);if(!o||o.v!==1||typeof o.srs!=='object')throw 0;const old=S;S=merge(o);save();rebuild();more();toast('بازگردانی شد','واگرد',()=>{S=old;save();rebuild();render()})}catch(e){toast('این متن نسخه‌ی پشتیبان معتبر نیست')}}}};
-const copyBox=t=>{$('#bx').innerHTML='<label for="ct">متن پشتیبان؛ آن را جایی امن نگه دارید</label><textarea id="ct" rows="4" dir="ltr" readonly></textarea>';$('#ct').value=t;$('#ct').select();navigator.clipboard?.writeText(t).then(()=>toast('کپی شد'),()=>toast('متن را دستی کپی کنید'))};
+const copyBox=t=>{$('#bx').innerHTML='<label for="ct">متن پشتیبان؛ آن را جایی امن نگه دارید</label><textarea id="ct" rows="4" dir="ltr" readonly></textarea>';$('#ct').value=t;$('#ct').select();navigator.clipboard?.writeText(t).then(()=>{bkDone();toast('کپی شد')},()=>toast('متن را دستی کپی کنید'))};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-deck],[data-start],[data-card]');if(!b)return;const d=b.dataset;if(d.go==='add')edit(null,V==='deck'&&decks().some(x=>x.id===cur)?cur:null);else if(d.go)go(d.go);else if(d.deck)go('deck',{deck:d.deck});else if(d.start)start(d.start);else if(d.card)detail(d.card)});
 render();
+const badge=()=>{const f=document.getElementById('nl-badge-frame'),r=f&&getComputedStyle(f).display!=='none'?f.getBoundingClientRect():null,h=r&&r.height>10&&r.height<200?Math.min(100,Math.max(0,Math.ceil(innerHeight-r.top))):0,e=document.documentElement;if(e.style.getPropertyValue('--nb')!==h+'px')e.style.setProperty('--nb',h+'px');e.classList.toggle('nb',h>0)};addEventListener('resize',badge);
+new MutationObserver(badge).observe(document.body,{childList:true,attributes:true,subtree:true,attributeFilter:['style','class','hidden']});badge();addEventListener('load',()=>setTimeout(badge,1500));
 }
 </script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{})</script>
